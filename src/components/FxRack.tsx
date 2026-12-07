@@ -2,7 +2,7 @@ import React from 'react';
 import { Sparkles } from 'lucide-react';
 import type { FxTarget, FxType, FxUnitState } from '../types/dj';
 import { BEAT_LABELS } from '../audio/fxEngine';
-import { RotaryKnob } from './RotaryKnob';
+import { SliderControl } from './SliderControl';
 
 interface FxRackProps {
   fx1: FxUnitState;
@@ -93,25 +93,23 @@ export const FxRack: React.FC<FxRackProps> = ({ fx1, fx2, onUpdateFx }) => {
           </div>
         </div>
 
-        <div className="flex items-center justify-between gap-2 pt-1">
-          <div className="flex items-center gap-3">
-            <RotaryKnob
+        <div className="flex items-center justify-between gap-3 pt-1">
+          <div className="flex-1 grid grid-cols-2 gap-3">
+            <SliderControl
               label="DEPTH"
               value={fx.param}
               min={0}
               max={1}
               defaultValue={0.5}
-              size={38}
               color={color}
               onChange={(v) => onUpdateFx(fx.id, { param: v })}
             />
-            <RotaryKnob
+            <SliderControl
               label="WET/DRY"
               value={fx.mix}
               min={0}
               max={1}
               defaultValue={0.5}
-              size={38}
               color={color}
               onChange={(v) => onUpdateFx(fx.id, { mix: v })}
             />

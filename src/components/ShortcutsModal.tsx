@@ -92,8 +92,7 @@ export const ShortcutsModal: React.FC<ShortcutsModalProps> = ({ open, onClose })
         <div className="dj-panel-inset rounded-xl p-3 text-xs text-slate-300 leading-relaxed">
           <strong className="text-cyan-300">Pro Tips:</strong> Drag the inner vinyl platter to{' '}
           <strong>Scratch</strong> forward & backward, or drag the outer rim to{' '}
-          <strong>Pitch Bend</strong>. Drag vertically on any rotary knob (hold{' '}
-          <kbd className="px-1 rounded bg-slate-800 border border-white/15 text-[10px]">Shift</kbd> for fine control), or drag your own{' '}
+          <strong>Pitch Bend</strong>. Drag or click anywhere on any slider bar to adjust EQ, Filter, Gain, or FX smoothly (Double-click any slider to reset), or drag your own{' '}
           <strong>MP3 / WAV / OGG</strong> files directly onto Deck A, Deck B, or the Library Crate!
         </div>
       </div>

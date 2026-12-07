@@ -6,7 +6,7 @@ import type {
   DeckId,
   MixerState,
 } from '../types/dj';
-import { RotaryKnob } from './RotaryKnob';
+import { SliderControl } from './SliderControl';
 import { VuMeter } from './VuMeter';
 
 interface MixerPanelProps {
@@ -26,56 +26,103 @@ export const MixerPanel: React.FC<MixerPanelProps> = ({
   onToggleCueMonitor,
   onAutoTransition,
 }) => {
+  const getCrossfadeReadout = () => {
+    const pos = mixer.crossfaderReverse ? -mixer.crossfader : mixer.crossfader;
+    const norm = (pos + 1) / 2;
+    let a = 1;
+    let b = 1;
+    if (mixer.crossfaderCurve === 'CUT') {
+      a = norm < 0.92 ? 1 : Math.max(0, (1 - norm) / 0.08);
+      b = norm > 0.08 ? 1 : Math.max(0, norm / 0.08);
+    } else if (mixer.crossfaderCurve === 'LINEAR') {
+      a = 1 - norm;
+      b = norm;
+    } else {
+      a = Math.cos(norm * Math.PI * 0.5);
+      b = Math.sin(norm * Math.PI * 0.5);
+    }
+    return {
+      aPct: Math.round(a * 100),
+      bPct: Math.round(b * 100),
+    };
+  };
+
+  const xfReadout = getCrossfadeReadout();
+
   const renderChannelStrip = (deckId: DeckId) => {
     const ch = mixer[deckId];
     const isA = deckId === 'A';
     const color = isA ? '#06b6d4' : '#ec4899';
+    const xfPct = isA ? xfReadout.aPct : xfReadout.bPct;
+    const isMutedByXf = xfPct === 0;
+    const isMutedByFader = ch.fader <= 0.01;
 
     return (
-      <div className="flex flex-col items-center gap-2 dj-panel-inset rounded-lg p-2 flex-1">
-        <div
-          className="text-[10px] font-extrabold tracking-widest px-2 py-0.5 rounded bg-white/5"
-          style={{ color }}
-        >
-          CH {deckId}
+      <div className="flex flex-col items-center gap-2 dj-panel-inset rounded-lg p-2 flex-1 min-w-0">
+        <div className="flex items-center justify-between w-full gap-1">
+          <div
+            className="text-[10px] font-extrabold tracking-widest px-2 py-0.5 rounded bg-white/5"
+            style={{ color }}
+          >
+            CH {deckId}
+          </div>
+          {(isMutedByXf || isMutedByFader) && (
+            <button
+              onClick={() =>
+                isMutedByXf
+                  ? onUpdateMixer({ crossfader: 0 })
+                  : onUpdateChannel(deckId, { fader: 1 })
+              }
+              className="text-[8px] font-bold px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/60 text-amber-300 hover:bg-amber-500/30 cursor-pointer"
+              title={
+                isMutedByXf
+                  ? 'Kênh đang bị Crossfader tắt tiếng (bấm để đưa Crossfader về giữa 50/50)'
+                  : 'Thanh Volume kênh đang ở 0% (bấm để đẩy lên 100%)'
+              }
+            >
+              {isMutedByXf ? 'XF 0%' : 'VOL 0%'}
+            </button>
+          )}
         </div>
 
         {/* TRIM / GAIN */}
-        <RotaryKnob
+        <SliderControl
           label="TRIM"
           value={ch.gain}
           min={0}
           max={2}
           defaultValue={1}
-          size={38}
           color={color}
           formatValue={(v) => `${Math.round(v * 100)}%`}
           onChange={(v) => onUpdateChannel(deckId, { gain: v })}
         />
 
         {/* 3-BAND EQ + KILL BUTTONS */}
-        <div className="flex flex-col gap-1.5 w-full items-center border-y border-white/5 py-2">
+        <div className="flex flex-col gap-2 w-full border-y border-white/5 py-2">
           {[
             { label: 'HI', val: ch.eqHigh, kill: ch.killHigh, key: 'eqHigh' as const, killKey: 'killHigh' as const },
             { label: 'MID', val: ch.eqMid, kill: ch.killMid, key: 'eqMid' as const, killKey: 'killMid' as const },
             { label: 'LOW', val: ch.eqLow, kill: ch.killLow, key: 'eqLow' as const, killKey: 'killLow' as const },
           ].map((band) => (
-            <div key={band.label} className="flex items-center gap-1">
-              <RotaryKnob
-                label={band.label}
-                value={band.val}
-                min={-24}
-                max={12}
-                defaultValue={0}
-                bipolar
-                size={38}
-                color={color}
-                formatValue={(v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}dB`}
-                onChange={(v) => onUpdateChannel(deckId, { [band.key]: v })}
-              />
+            <div key={band.label} className="flex items-end gap-1.5 w-full">
+              <div className="flex-1 min-w-0">
+                <SliderControl
+                  label={band.label}
+                  value={band.val}
+                  min={-24}
+                  max={12}
+                  defaultValue={0}
+                  bipolar
+                  color={band.kill ? '#f43f5e' : color}
+                  formatValue={(v) =>
+                    band.kill ? 'KILL' : `${v > 0 ? '+' : ''}${v.toFixed(1)}dB`
+                  }
+                  onChange={(v) => onUpdateChannel(deckId, { [band.key]: v })}
+                />
+              </div>
               <button
                 onClick={() => onUpdateChannel(deckId, { [band.killKey]: !band.kill })}
-                className={`w-4 h-5 rounded text-[8px] font-bold border transition-all cursor-pointer ${
+                className={`w-5 h-5 rounded text-[8px] font-bold border transition-all cursor-pointer shrink-0 ${
                   band.kill
                     ? 'bg-rose-500 border-rose-400 text-white shadow-[0_0_8px_#f43f5e]'
                     : 'bg-slate-900 border-white/10 text-slate-500 hover:text-slate-300'
@@ -89,17 +136,20 @@ export const MixerPanel: React.FC<MixerPanelProps> = ({
         </div>
 
         {/* COLOR FILTER (LPF / HPF) */}
-        <RotaryKnob
+        <SliderControl
           label="FILTER"
           value={ch.filter}
           min={-1}
           max={1}
           defaultValue={0}
           bipolar
-          size={42}
           color={ch.filter < -0.04 ? '#f59e0b' : ch.filter > 0.04 ? '#38bdf8' : '#94a3b8'}
           formatValue={(v) =>
-            Math.abs(v) < 0.04 ? 'OFF' : v < 0 ? `LPF ${Math.round(-v * 100)}%` : `HPF ${Math.round(v * 100)}%`
+            Math.abs(v) < 0.04
+              ? 'OFF'
+              : v < 0
+                ? `LPF ${Math.round(-v * 100)}%`
+                : `HPF ${Math.round(v * 100)}%`
           }
           onChange={(v) => onUpdateChannel(deckId, { filter: v })}
         />
@@ -145,44 +195,46 @@ export const MixerPanel: React.FC<MixerPanelProps> = ({
         {renderChannelStrip('A')}
 
         {/* Center Meter & Master Column */}
-        <div className="flex flex-col items-center justify-between gap-2 px-1 py-1 w-24 shrink-0">
-          <RotaryKnob
-            label="MASTER"
-            value={mixer.masterVolume}
-            min={0}
-            max={1.4}
-            defaultValue={0.9}
-            size={44}
-            color="#10b981"
-            formatValue={(v) => `${Math.round(v * 100)}%`}
-            onChange={(v) => onUpdateMixer({ masterVolume: v })}
-          />
+        <div className="flex flex-col items-center justify-between gap-2 px-1 py-1 w-28 shrink-0">
+          <div className="dj-panel-inset rounded-lg p-2 w-full">
+            <SliderControl
+              label="MASTER"
+              value={mixer.masterVolume}
+              min={0}
+              max={1.4}
+              defaultValue={0.9}
+              compact
+              color="#10b981"
+              formatValue={(v) => `${Math.round(v * 100)}%`}
+              onChange={(v) => onUpdateMixer({ masterVolume: v })}
+            />
+          </div>
 
           {/* Triple Stereo VU Meters: CH A | MASTER | CH B */}
           <div className="flex flex-col items-center gap-1 dj-panel-inset rounded-lg px-2 py-2 w-full">
-            <div className="flex items-end justify-center gap-2">
+            <div className="flex items-end justify-center gap-2.5">
               <div className="flex flex-col items-center gap-0.5">
-                <VuMeter left={mixer.A.vuLeft} right={mixer.A.vuRight} height={96} segments={12} />
+                <VuMeter left={mixer.A.vuLeft} right={mixer.A.vuRight} height={100} segments={12} />
                 <span className="text-[8px] font-bold text-cyan-400">A</span>
               </div>
               <div className="flex flex-col items-center gap-0.5">
                 <VuMeter
                   left={mixer.masterVuLeft}
                   right={mixer.masterVuRight}
-                  height={110}
+                  height={114}
                   segments={14}
                 />
                 <span className="text-[8px] font-bold text-emerald-400">M</span>
               </div>
               <div className="flex flex-col items-center gap-0.5">
-                <VuMeter left={mixer.B.vuLeft} right={mixer.B.vuRight} height={96} segments={12} />
+                <VuMeter left={mixer.B.vuLeft} right={mixer.B.vuRight} height={100} segments={12} />
                 <span className="text-[8px] font-bold text-pink-400">B</span>
               </div>
             </div>
           </div>
 
           {/* Headphone Cue Mix & Monitor */}
-          <div className="flex flex-col items-center gap-1.5 dj-panel-inset rounded-lg p-1.5 w-full">
+          <div className="flex flex-col items-center gap-2 dj-panel-inset rounded-lg p-2 w-full">
             <button
               onClick={onToggleCueMonitor}
               className={`w-full py-1 rounded text-[9px] font-bold border transition-all cursor-pointer ${
@@ -194,28 +246,26 @@ export const MixerPanel: React.FC<MixerPanelProps> = ({
             >
               CUE MON
             </button>
-            <div className="flex items-center justify-around w-full">
-              <RotaryKnob
-                label="MIX"
-                value={mixer.cueMix}
-                min={0}
-                max={1}
-                defaultValue={0.5}
-                size={32}
-                color="#f59e0b"
-                onChange={(v) => onUpdateMixer({ cueMix: v })}
-              />
-              <RotaryKnob
-                label="LVL"
-                value={mixer.cueVolume}
-                min={0}
-                max={1}
-                defaultValue={0.85}
-                size={32}
-                color="#f59e0b"
-                onChange={(v) => onUpdateMixer({ cueVolume: v })}
-              />
-            </div>
+            <SliderControl
+              label="MIX"
+              value={mixer.cueMix}
+              min={0}
+              max={1}
+              defaultValue={0.5}
+              compact
+              color="#f59e0b"
+              onChange={(v) => onUpdateMixer({ cueMix: v })}
+            />
+            <SliderControl
+              label="LVL"
+              value={mixer.cueVolume}
+              min={0}
+              max={1}
+              defaultValue={0.85}
+              compact
+              color="#f59e0b"
+              onChange={(v) => onUpdateMixer({ cueVolume: v })}
+            />
           </div>
 
           {/* One-Click Auto Mix Transition */}
@@ -235,8 +285,24 @@ export const MixerPanel: React.FC<MixerPanelProps> = ({
       {/* Crossfader Section */}
       <div className="dj-panel-inset rounded-lg p-2.5 flex flex-col gap-2">
         <div className="flex items-center justify-between text-[9px] font-bold text-slate-400">
-          <span className="text-cyan-400">DECK A</span>
+          <div className="flex items-center gap-1.5">
+            <span className="text-cyan-400">DECK A</span>
+            <span className="font-mono-tech text-[9px] text-cyan-300/90">
+              {xfReadout.aPct}%
+            </span>
+          </div>
           <div className="flex items-center gap-1">
+            <button
+              onClick={() => onUpdateMixer({ crossfader: 0 })}
+              className={`px-1.5 py-0.5 rounded text-[8px] font-extrabold border cursor-pointer ${
+                Math.abs(mixer.crossfader) < 0.05
+                  ? 'bg-emerald-500/20 border-emerald-400 text-emerald-300'
+                  : 'bg-slate-900 border-amber-400/50 text-amber-300 hover:bg-amber-500/20'
+              }`}
+              title="Đưa Crossfader về giữa để nghe cả Deck A và Deck B cùng lúc"
+            >
+              50/50
+            </button>
             {curves.map((c) => (
               <button
                 key={c}
@@ -263,18 +329,32 @@ export const MixerPanel: React.FC<MixerPanelProps> = ({
               REV
             </button>
           </div>
-          <span className="text-pink-400">DECK B</span>
+          <div className="flex items-center gap-1.5">
+            <span className="font-mono-tech text-[9px] text-pink-300/90">
+              {xfReadout.bPct}%
+            </span>
+            <span className="text-pink-400">DECK B</span>
+          </div>
         </div>
 
         {/* Crossfader Slider */}
         <div
           className="relative h-8 flex items-center px-2"
           onDoubleClick={() => onUpdateMixer({ crossfader: 0 })}
-          title="Crossfader (Double-click to center)"
+          title="Crossfader (Double-click hoặc bấm 50/50 để về giữa)"
         >
-          <div className="w-full h-1.5 bg-slate-950 rounded-full border border-white/10 relative">
+          <div className="w-full h-2 bg-slate-950 rounded-full border border-white/10 relative overflow-hidden">
+            {/* Cyan A / Pink B visual bar */}
+            <div
+              className="absolute left-0 top-0 bottom-0 bg-cyan-500/35"
+              style={{ width: `${xfReadout.aPct / 2}%` }}
+            />
+            <div
+              className="absolute right-0 top-0 bottom-0 bg-pink-500/35"
+              style={{ width: `${xfReadout.bPct / 2}%` }}
+            />
             {/* Center detent tick */}
-            <div className="absolute left-1/2 -top-1.5 -bottom-1.5 w-[2px] -translate-x-1/2 bg-white/30" />
+            <div className="absolute left-1/2 top-0 bottom-0 w-[2px] -translate-x-1/2 bg-white/45" />
           </div>
           <input
             type="range"
